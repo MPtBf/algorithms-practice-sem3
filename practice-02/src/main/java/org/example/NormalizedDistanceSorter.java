@@ -58,6 +58,6 @@ public class NormalizedDistanceSorter {
         }
     }
     private int bucketIndex(double value, int bucketsNumber) {
-        return (int) (value * bucketsNumber); // [0; 1] already
+        return (int) (value / MAX_VALUE * bucketsNumber);
     }
 }
