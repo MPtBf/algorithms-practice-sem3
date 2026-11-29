@@ -30,7 +30,7 @@
             </plugin>
             <!-- Замеры: mvn -pl practice-01 exec:exec
                  (отдельный процесс java с workingDirectory = practice-01,
-                  пишет practice-01/results/benchmark_results.csv) -->
+                   пишет benchmark_results.csv в подкаталог выбранной сортировки внутри practice-01/results) -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>

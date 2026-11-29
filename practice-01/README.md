@@ -4,21 +4,13 @@
 
 ## Итог
 
-![Все сценарии на одном log-log графике](results/benchmark_all.png)
+### QuickSort
 
-| Сценарий | Наклон `t ~ Nᵏ` | R²(N·logN) | R²(N²) | Вывод |
-|---|---|---|---|---|
-| sorted | 1.11 | 0.996 | 0.910 | **O(n log n)** |
-| random | 1.05 | 0.981 | 0.972 | **O(n log n)** |
-| worst_case | 2.02 | 0.924 | 1.000 | **O(n²)** |
+![Сводный log-log график QuickSort](results/quicksort/benchmark_all.png)
 
-**Как читать таблицу.** *Наклон k* — из прямой `log t = k·log N` на log-log графике: k ≈ 1 → рост около линейного, k ≈ 2 → квадратичный.
-*R²* — коэффициент детерминации (0…1), насколько точно теоретическая кривая `N·log₂N` или `N²` проходит через замеры: чем ближе к 1, тем лучше.
-Сравниваем два R² в строке: **чей больше — тот закон и описывает данные** (sorted: 0.996 > 0.910 → O(n log n); worst_case: 1.000 > 0.924 → O(n²)).
-Наклон — косвенная проверка, разница R² — прямое сравнение двух гипотез на одних точках.
-У random разрыв меньше (0.981 против 0.972): «случайные» замеры шумнее, но направление вывода то же.
+### Arrays.sort
 
-Сырой CSV и все 4 графика — в [`results/`](results/).
+![Сводный log-log график Arrays.sort](results/arrays-sort/benchmark_all.png)
 
 ## Сценарии
 
@@ -31,7 +23,7 @@
 ## Код
 
 - `Main.quickSort` — схема Хоара, пивот `a[left + (right-left)/2]`;
-- `Benchmark` — 30 замеров на N = 2¹⁰…2²³ (worst_case: до 2¹⁶), разогрев 3+10 → CSV;
+- `Benchmark` — 30 замеров на N = 2¹⁰…2²³, разогрев 3+10 → CSV. Только для `Main.quickSort` сценарий `worst_case` ограничен размером 2¹⁶ из-за квадратичного роста времени;
 - `WorstCaseBuilder` — вход с вырожденными разбиениями (глубина рекурсии ~N);
 - `plot.py` — графики: log-log, аппроксимация `t ~ Nᵏ`, нормировка, сводный.
 
@@ -47,7 +39,7 @@
 mvn -pl practice-01 test
 ```
 
-Замеры (перезаписывает `practice-01/results/benchmark_results.csv`):
+Замеры записываются в `practice-01/results/<BENCHMARK_TYPE>/benchmark_results.csv`, PNG сохраняются рядом. `BENCHMARK_TYPE` задаётся прямо в `Benchmark.java` и `plot.py`: `arrays-sort` для встроенной сортировки или `quicksort` для собственной. Для замеров и графиков укажи одинаковое значение в обоих файлах.
 
 ```bash
 mvn -pl practice-01 compile exec:exec
@@ -58,4 +50,10 @@ mvn -pl practice-01 compile exec:exec
 ```bash
 pip install -r practice-01/requirements.txt
 python practice-01/plot.py
+```
+
+Общий график сравнения (после замеров обеих сортировок):
+
+```bash
+python practice-01/plot.py --compare
 ```

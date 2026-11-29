@@ -2,13 +2,13 @@ package org.example;
 
 import java.io.File;
 import java.io.PrintWriter;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Экспериментальное измерение сложности QuickSort (см. {@link Main#quickSort(int[])}).
- *
  * <p>Идея: для каждого размера входа N многократно сортируем массив и усредняем время,
  * затем кладём результат в CSV. По этим данным строится график (plot.py) и сравниваются
  * теоретические кривые {@code N·log2(N)} (средний/лучший случай) и {@code N²} (худший случай).</p>
@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  * </ul>
  *
  * <p>Запуск: {@code mvn -pl practice-01 exec:exec} (из корня репозитория).
- * Выход: {@code practice-01/results/benchmark_results.csv}.</p>
+ * Выход: {@code practice-01/results/<BENCHMARK_TYPE>/benchmark_results.csv}.</p>
  */
 public class Benchmark {
     /** Сколько замеров усредняется для каждой точки N (больше => стабильнее, но дольше). */
@@ -47,16 +47,22 @@ public class Benchmark {
     private static final int MIN_EXP = 10;
     /** Максимальный экспонент для sorted/random: до N = 2^23 (~8.4 млн элементов). */
     private static final int DEFAULT_MAX_EXP = 23;
-    /** Максимальный экспонент для worst_case: до N = 2^16 — квадратичная сложность, большие N слишком долгие. */
-    private static final int DEFAULT_WORST_MAX_EXP = 16;
     /** Размер стека потока для худший-случая: глубина рекурсии ~N (65536 кадров) требует больше стека. */
     private static final long WORST_CASE_STACK = 512L * 1024 * 1024;
+
+    private static final String BENCHMARK_TYPE = "arrays-sort"; // or "quicksort"
+    private static final Consumer<int[]> sortFunction = switch (BENCHMARK_TYPE) {
+        case "quicksort" -> Main::quickSort;
+        case "arrays-sort" -> Arrays::sort;
+        default -> throw new IllegalArgumentException("BENCHMARK_TYPE must be quicksort or arrays-sort");
+    };
 
     /**
      * Точка входа.
      *
      * @param args необязательно: [0]=число замеров RUNS, [1]=макс. экспонента (sorted/random),
-     *             [2]=макс. экспонента (worst_case); по умолчанию 30, 23, 16
+     *             [2]=макс. экспонента (worst_case); по умолчанию 30, 23 и
+     *             16 для собственного QuickSort или тот же предел, что для sorted/random, у Arrays.sort
      * @throws Exception при ошибке записи CSV
      */
     public static void main(String[] args) throws Exception {
@@ -65,12 +71,15 @@ public class Benchmark {
         // Аргументы командной строки позволяют ускорить прогон (например, для отладки: mvn exec:exec -Dexec.args="3 12 10")
         int runs = args.length > 0 ? Integer.parseInt(args[0]) : RUNS;
         int maxExp = args.length > 1 ? Integer.parseInt(args[1]) : DEFAULT_MAX_EXP;
-        int worstMaxExp = args.length > 2 ? Integer.parseInt(args[2]) : DEFAULT_WORST_MAX_EXP;
+        int worstMaxExp = args.length > 2 ? Integer.parseInt(args[2]) : switch (BENCHMARK_TYPE) {
+            case "quicksort" -> 16;
+            default -> maxExp;
+        };
 
-        globalWarmup(); // общий прогрев JVM: прогоняем крупные массивы, чтобы JIT «увидел» горячий код quickSort
+        globalWarmup(); // общий прогрев JVM: прогоняем крупные массивы, чтобы JIT «увидел» горячий код сортировки
 
         // Результат пишем в results/ внутри каталога модуля (workingDirectory задана в pom.xml)
-        File resultsDir = new File("results");
+        File resultsDir = new File("results", BENCHMARK_TYPE);
         if (!resultsDir.exists() && !resultsDir.mkdirs()) {
             throw new IllegalStateException("cannot create results directory");
         }
@@ -179,7 +188,7 @@ public class Benchmark {
         // --- Прогрев: WARMUP проходов, чтобы JIT оптимизировал код; первый проход валидируем
         for (int i = 0; i < WARMUP; i++) {
             int[] a = arrayFactory.get();
-            Main.quickSort(a);
+            sortFunction.accept(a);
             if (i == 0) {
                 checkSorted(a, scenario + " N=" + a.length); // убеждаемся, что алгоритм действительно отсортировал
             }
@@ -190,7 +199,7 @@ public class Benchmark {
         for (int i = 0; i < runs; i++) {
             int[] a = arrayFactory.get();
             long start = System.nanoTime(); // момент старта сортировки
-            Main.quickSort(a);
+            sortFunction.accept(a);
             sum += System.nanoTime() - start; // длительность одного прохода в наносекундах
         }
         return (double) sum / runs; // среднее арифметическое по runs проходам
@@ -230,14 +239,14 @@ public class Benchmark {
 
     /**
      * Общий прогрев JVM до начала всех замеров: 10 сортировок массива на 2^17 элементов.
-     * Прогрев «запускает» JIT-компиляцию quickSort заранее, чтобы первые (малые) замеры
+     * Прогрев «запускает» JIT-компиляцию заранее, чтобы первые (малые) замеры
      * не несли на себе стоимость интерпретации/компиляции.
      */
     private static void globalWarmup() {
         Random random = new Random(SEED);
         for (int i = 0; i < 10; i++) {
             int[] a = randomArray(random, 1 << 17);
-            Main.quickSort(a);
+            sortFunction.accept(a);
         }
     }
 }

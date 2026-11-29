@@ -1,33 +1,11 @@
 """
-Построение графиков для practice-01 (QuickSort) из results/benchmark_results.csv.
+Построение графиков для practice-01 из results/<BENCHMARK_TYPE>/benchmark_results.csv.
 
 ЗАПУСК (можно из любого каталога, например из корня репозитория):
     python practice-01/plot.py [путь/к/benchmark_results.csv]
-По умолчанию читает results/benchmark_results.csv рядом со скриптом;
+    python practice-01/plot.py --compare
+Если путь не передан, тип сортировки задаётся константой BENCHMARK_TYPE;
 PNG всегда сохраняются рядом с CSV.
-
--------------------------------------------------------------------------------
-ПОЧЕМУ НА ГРАФИКАХ ПРЯМЫЕ, А НЕ КРИВЫЕ
--------------------------------------------------------------------------------
-Мы сравниваем измеренное время t(N) с теоретическими законами сложности:
-    t = c·N·log2(N)   (средний/лучший случай)
-    t = c·N^2         (худший случай)
-Оси на первых двух панелях — ЛОГАРИФМИЧЕСКИЕ (log-log). Возьмём логарифм
-степенной функции t = c·N^k:
-    log(t) = log(c) + k·log(N)
-Это уравнение ПРЯМОЙ (y = b + k·x) в координатах (log N, log t):
-    наклон прямой  = показатель степени k;
-    смещение       = log(c).
-Поэтому:
-    • квадратичная зависимость N^2 на log-log графике — прямая с наклоном 2;
-    • линейная N^1 — прямая с наклоном 1;
-    • N·log2(N) — «почти прямая»: log(N·log N) = log N + log log N, и добавка
-      log log N растёт очень медленно, поэтому на нескольких порядках N
-      кривая выглядит почти прямой с наклоном чуть больше 1;
-    • если бы оси были обычными (не логарифмическими), все эти функции были
-      бы настоящими кривыми и визуально почти неотличимы друг от друга.
-Панель «наклон аппроксимации» показывает это явно: мы подгоняем прямую
-t = 2^b · N^k в log-log осях и печатаем k (теория ожидает ~1 или ~2).
 
 -------------------------------------------------------------------------------
 КАК ЛИНИИ ВЫРАВНИВАНЫ ПО МАСШТАБУ (fit_scale)
@@ -68,15 +46,22 @@ if hasattr(sys.stdout, "reconfigure"):
 # По умолчанию путь отсчитывается от КАТАЛОГА СКРИПТА, а не от текущего каталога —
 # тогда `python practice-01/plot.py` работает из корня репозитория и откуда угодно.
 _BASE = os.path.dirname(os.path.abspath(__file__))
-CSV_PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(_BASE, "results", "benchmark_results.csv")
+RESULTS_DIR = os.path.join(_BASE, "results")
+BENCHMARK_TYPE = "arrays-sort"  # or "quicksort"
+SORT_NAMES = {"quicksort": "QuickSort", "arrays-sort": "Arrays.sort"}
+if BENCHMARK_TYPE not in SORT_NAMES:
+    sys.exit("BENCHMARK_TYPE must be quicksort or arrays-sort")
+CSV_PATH = (sys.argv[1] if len(sys.argv) > 1 else
+            os.path.join(RESULTS_DIR, BENCHMARK_TYPE, "benchmark_results.csv"))
 # PNG сохраняются рядом с CSV (поэтому при ручном указании пути картинки попадут в его каталог)
 OUT_DIR = os.path.dirname(CSV_PATH) or "."
+sort_algo_name = SORT_NAMES.get(os.path.basename(os.path.abspath(OUT_DIR)), "Сортировка")
 
 # Человекочитаемые подписи сценариев для заголовков и легенд
 SCENARIO_TITLES = {
     "sorted": "лучший случай (отсортированный вход)",
     "random": "средний случай (случайные данные)",
-    "worst_case": "худший случай (вырожденный вход)",
+    "worst_case": "худший случай (вырожденный вход для QuickSort)",
 }
 
 
@@ -161,7 +146,7 @@ def plot_scenario(sc, N, t):
     norm2 = t / y               # нормировка «время / N²»: около константы => O(N²)
 
     fig, axes = plt.subplots(1, 3, figsize=(17, 5))
-    fig.suptitle("QuickSort: " + SCENARIO_TITLES.get(sc, sc), fontsize=14)
+    fig.suptitle(f"{sort_algo_name}: " + SCENARIO_TITLES.get(sc, sc), fontsize=14)
 
     # --- Панель 1: замеры и две теоретические кривые на log-log -------------
     ax = axes[0]
@@ -248,7 +233,7 @@ def plot_all(data):
 
     ax.set_xlabel("N")
     ax.set_ylabel("время, мс")
-    ax.set_title("QuickSort: время сортировки от размера входа")
+    ax.set_title(f"{sort_algo_name}: время сортировки от размера входа")
     ax.grid(True, which="both", alpha=0.3)
     ax.legend(fontsize=9)
     fig.tight_layout(rect=(0, 0.09, 1, 1))  # место под сноску
@@ -259,8 +244,33 @@ def plot_all(data):
     print("-> " + name)
 
 
+def plot_comparison():
+    series = {
+        label: load(os.path.join(RESULTS_DIR, key, "benchmark_results.csv"))
+        for key, label in SORT_NAMES.items()
+    }
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.5), sharey=True, layout="constrained")
+    fig.suptitle("QuickSort и Arrays.sort на одинаковых входах")
+    for ax, scenario in zip(axes, SCENARIO_TITLES):
+        for (label, data), style in zip(series.items(), ("o-", "s--")):
+            points = data[scenario]
+            ax.loglog(points["N"], points["t"], style, label=label)
+        ax.set_title("worst_case (для QuickSort)" if scenario == "worst_case" else scenario)
+        ax.set_xlabel("N")
+        ax.grid(True, which="both", alpha=0.3)
+    axes[0].set_ylabel("среднее время, мс")
+    axes[0].legend()
+    name = os.path.join(RESULTS_DIR, "benchmark_comparison.png")
+    fig.savefig(name, dpi=150)
+    plt.close(fig)
+    print("-> " + name)
+
+
 def main():
     """Точка входа: прочитать CSV и построить по графику на каждый сценарий + сводный."""
+    if sys.argv[1:] == ["--compare"]:
+        plot_comparison()
+        return
     data = load(CSV_PATH)
     for sc, d in sorted(data.items()):
         plot_scenario(sc, d["N"], d["t"])
