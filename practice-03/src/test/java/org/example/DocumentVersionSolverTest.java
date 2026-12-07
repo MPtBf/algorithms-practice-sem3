@@ -1,9 +1,12 @@
 package org.example;
 
+import org.example.solver.DocumentVersionSolver;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DocumentVersionSolverTest {
 
@@ -26,7 +29,7 @@ class DocumentVersionSolverTest {
                 """;
 
         assertResult(
-                new DocumentVersionSolver.Result(new int[]{0, 1, 2, 3, 4}, 3),
+                new DocumentVersionSolver.Result(new int[]{0, 1, 2, 4, 3}, 3),
                 solver.solve(input)
         );
     }
@@ -69,7 +72,7 @@ class DocumentVersionSolverTest {
                 """;
 
         assertResult(
-                new DocumentVersionSolver.Result(new int[]{0, 1, 2, 3}, 3),
+                new DocumentVersionSolver.Result(new int[]{0, 3, 2, 1}, 3),
                 solver.solve(input)
         );
     }
@@ -97,8 +100,45 @@ class DocumentVersionSolverTest {
                 """;
 
         assertResult(
-                new DocumentVersionSolver.Result(new int[]{0, 1, 2, 3}, 3),
+                new DocumentVersionSolver.Result(new int[]{0, 2, 1, 3}, 3),
                 solver.solve(input)
         );
+    }
+
+    @Test
+    void processesReadyVersionsInFifoOrder() {
+        String input = """
+                3 1 1
+                0 1
+                """;
+
+        assertResult(new DocumentVersionSolver.Result(new int[]{0, 2, 1}, 0),
+                solver.solve(input));
+    }
+
+    @Test
+    void handlesParallelDependencies() {
+        String input = """
+                2 2 0
+                0 1
+                0 1
+                """;
+
+        assertResult(new DocumentVersionSolver.Result(new int[]{0, 1}, 1),
+                solver.solve(input));
+    }
+
+    @Test
+    void rejectsCycles() {
+        String input = """
+                3 3 0
+                0 1
+                1 2
+                2 1
+                """;
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> solver.solve(input));
+        assertTrue(error.getMessage().contains("cycle"));
     }
 }

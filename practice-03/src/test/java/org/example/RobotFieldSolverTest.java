@@ -1,8 +1,10 @@
 package org.example;
 
+import org.example.solver.RobotFieldSolver;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RobotFieldSolverTest {
 
@@ -66,5 +68,26 @@ class RobotFieldSolverTest {
                 """;
 
         assertEquals(new RobotFieldSolver.Result(8, 4), solver.solve(input));
+    }
+
+    @Test
+    void rejectsFieldWithoutStart() {
+        String input = """
+                2 2
+                ..
+                ##
+                """;
+
+        assertThrows(IllegalArgumentException.class, () -> solver.solve(input));
+    }
+
+    @Test
+    void rejectsFieldWithMultipleStarts() {
+        String input = """
+                1 2
+                SS
+                """;
+
+        assertThrows(IllegalArgumentException.class, () -> solver.solve(input));
     }
 }

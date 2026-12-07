@@ -1,4 +1,7 @@
-package org.example;
+package org.example.solver;
+
+import org.example.graph.AdjacencyListGraph;
+import org.example.graph.Graph;
 
 import java.util.*;
 
@@ -20,9 +23,13 @@ public class FlightRouteSolver {
      *
      * @param n     количество городов
      * @param s     стартовый город
-     * @param graph список смежности: для города {@code u} хранятся пары {@code {v, w}}
+     * @param graph ориентированный граф маршрутов
      */
-    private record ParsedInput(int n, int s, List<List<int[]>> graph) {
+    private record ParsedInput(int n, int s, Graph graph) {
+    }
+
+    /** Очередная кандидатная дистанция до вершины. */
+    private record QueueEntry(int vertex, long distance) {
     }
 
     /**
@@ -34,11 +41,12 @@ public class FlightRouteSolver {
         ParsedInput parsed = parse(input);
         int n = parsed.n; // count of vertices
         int s = parsed.s; // start vertice number
-        List<List<int[]>> graph = parsed.graph;
+        Graph graph = parsed.graph;
 
         // init min heap & distances
-        PriorityQueue<long[]> visitQueue = new PriorityQueue<>((a,b) -> Long.compare(a[1], b[1]));
-        visitQueue.add(new long[]{s, 0});
+        PriorityQueue<QueueEntry> visitQueue = new PriorityQueue<>(
+                Comparator.comparingLong(QueueEntry::distance));
+        visitQueue.add(new QueueEntry(s, 0));
 
         long[] distances = new long[n];
         Arrays.fill(distances, INF);
@@ -47,22 +55,19 @@ public class FlightRouteSolver {
         // while queue
         while (!visitQueue.isEmpty()){
             // pick min dist vertice
-            long[] vertice = visitQueue.poll();
+            QueueEntry entry = visitQueue.poll();
             // check that vertice is still relevant not to do extra work
-            int verticeNum = (int) vertice[0];
-            if (vertice[1] > distances[verticeNum]) {
+            int vertex = entry.vertex;
+            if (entry.distance > distances[vertex]) {
                 continue;
             }
-            // find neighs
-            List<int[]> neighborsFlights = graph.get(verticeNum);
-            for (int[] neighFlight : neighborsFlights) {
-                // write min dists
-                long newDist = vertice[1] + (long) neighFlight[1];
-                if(newDist < distances[neighFlight[0]]){
-                    distances[neighFlight[0]] = newDist;
-                    visitQueue.add(new long[]{neighFlight[0], newDist});
+            graph.forEachOutgoing(vertex, (to, weight) -> {
+                long newDist = entry.distance + weight;
+                if (newDist < distances[to]) {
+                    distances[to] = newDist;
+                    visitQueue.add(new QueueEntry(to, newDist));
                 }
-            }
+            });
         }
         return new Result(distances);
     }
@@ -94,10 +99,7 @@ public class FlightRouteSolver {
                     "number of edges != m: " + (lines.length - 1) + " != " + m);
         }
 
-        List<List<int[]>> graph = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            graph.add(new ArrayList<>());
-        }
+        AdjacencyListGraph graph = new AdjacencyListGraph(n, true);
 
         for (int i = 0; i < m; i++) {
             String line = lines[i + 1];
@@ -116,7 +118,7 @@ public class FlightRouteSolver {
                         "edge vertex should be in range 0.." + (n - 1) + ". Found: " + line);
             }
 
-            graph.get(u).add(new int[]{v, w});
+            graph.addEdge(u, v, w);
         }
 
         return new ParsedInput(n, s, graph);

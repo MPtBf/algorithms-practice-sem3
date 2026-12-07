@@ -1,5 +1,6 @@
 package org.example;
 
+import org.example.solver.PowerGridSolver;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

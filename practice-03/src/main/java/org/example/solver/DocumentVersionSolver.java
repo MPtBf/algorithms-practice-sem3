@@ -1,8 +1,10 @@
-package org.example;
+package org.example.solver;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.PriorityQueue;
+import org.example.graph.AdjacencyListGraph;
+import org.example.graph.Graph;
+
+import java.util.ArrayDeque;
+import java.util.Queue;
 
 /** Решение задачи о версиях документа. */
 public class DocumentVersionSolver {
@@ -19,13 +21,11 @@ public class DocumentVersionSolver {
     /**
      * Разобранный вход задачи.
      *
-     * @param n     количество версий
-     * @param m     количество дуг зависимостей
      * @param x     версия, после которой нужно посчитать количество
-     * @param graph список смежности: для версии {@code u} хранятся версии,
-     *              которые зависят от неё
+     * @param graph ориентированный граф зависимостей
+     * @param inDegrees входящие степени версий
      */
-    private record ParsedInput(int n, int m, int x, List<List<Integer>> graph) {
+    private record ParsedInput(Graph graph, int x, int[] inDegrees) {
     }
 
     /**
@@ -33,62 +33,51 @@ public class DocumentVersionSolver {
      * {@code u v}, означающих, что версия {@code u} должна быть опубликована
      * раньше версии {@code v}.
      * <p>
-     * При наличии нескольких версий, готовых к публикации, выбирайте версию
-     * с меньшим номером, чтобы порядок был детерминированным.
+     * Готовые версии обрабатываются в порядке добавления в очередь. Изначально
+     * они добавляются по возрастанию номера, а соседи каждой версии обходятся
+     * в обратном порядке их появления во входных данных.
+     * {@code afterX} зависит от полученного порядка публикации.
      */
     public Result solve(String input) {
+        // parse input and prepare graph
         ParsedInput parsed = parse(input);
-        int n = parsed.n;
+        int n = parsed.graph.getVertexCount();
         int x = parsed.x;
-        List<List<Integer>> graph = parsed.graph;
+        Graph graph = parsed.graph;
+        int[] inDegrees = parsed.inDegrees;
 
-        // init: verticesDependenciesCounts, verticesDepsQueue
-        int[] verticesDependenciesCounts = new int[n];
-        // go through every from-to map, add 1 dependency to every "to" vertice
-        for (int i = 0; i < n; i++){
-            for (int j = 0; j < graph.get(i).size(); j++){
-                int to = graph.get(i).get(j);
-                verticesDependenciesCounts[to]++;
-            }
-        }
-        PriorityQueue<Integer> verticesDepsQueue = new PriorityQueue<>(n);
-        // fill with vertice-depCount map
-        for (int i = 0; i < n; i++){
-            int deps = verticesDependenciesCounts[i];
-            if (deps == 0) {
-                verticesDepsQueue.add(i);
+        // add vertices without dependencies to the queue
+        Queue<Integer> ready = new ArrayDeque<>();
+        for (int i = 0; i < n; i++) {
+            if (inDegrees[i] == 0) {
+                ready.add(i);
             }
         }
         int[] publishOrder = new int[n];
         int xPublishPosition = -1;
         int nextPubOrderIndex = 0;
-        // while queue
-        while (! verticesDepsQueue.isEmpty()){
-            // get vertice data
-            int verticeNum = verticesDepsQueue.poll();
-            // add to order
-            publishOrder[nextPubOrderIndex] = verticeNum;
+
+        // publish ready versions and release their dependents
+        while (!ready.isEmpty()) {
+            int vertex = ready.remove();
+            publishOrder[nextPubOrderIndex] = vertex;
             nextPubOrderIndex++;
-            if (verticeNum == x){
+            if (vertex == x) {
                 xPublishPosition = nextPubOrderIndex;
             }
-            // decrease deps
-            for (int i = 0; i < graph.get(verticeNum).size(); i++){
-                int to = graph.get(verticeNum).get(i);
-                verticesDependenciesCounts[to]--;
-                // update entry in queue foreach
-                if (verticesDependenciesCounts[to] == 0) {
-                    verticesDepsQueue.add(to);
+            graph.forEachOutgoing(vertex, (to, weight) -> {
+                inDegrees[to]--;
+                if (inDegrees[to] == 0) {
+                    ready.add(to);
                 }
-            }
+            });
         }
-        if (nextPubOrderIndex != n){
-            throw new Error("seems like algo does not work correctly");
+
+        // unprocessed versions indicate a cycle
+        if (nextPubOrderIndex != n) {
+            throw new IllegalArgumentException("dependency graph contains a cycle");
         }
-        if (xPublishPosition == -1){
-            throw new Error("seems like algo does not work correctly");
-        }
-        
+
         return new Result(publishOrder, n - xPublishPosition);
     }
 
@@ -120,10 +109,8 @@ public class DocumentVersionSolver {
                     "number of edges != m: " + (lines.length - 1) + " != " + m);
         }
 
-        List<List<Integer>> graph = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            graph.add(new ArrayList<>());
-        }
+        AdjacencyListGraph graph = new AdjacencyListGraph(n, true);
+        int[] inDegrees = new int[n];
 
         for (int i = 0; i < m; i++) {
             String line = lines[i + 1];
@@ -141,10 +128,11 @@ public class DocumentVersionSolver {
                         "edge vertex should be in range 0.." + (n - 1) + ". Found: " + line);
             }
 
-            graph.get(u).add(v);
+            graph.addEdge(u, v);
+            inDegrees[v]++;
         }
 
-        return new ParsedInput(n, m, x, graph);
+        return new ParsedInput(graph, x, inDegrees);
     }
 
     private static int parseNonNegativeInt(String value, String name) {
