@@ -16,6 +16,7 @@
         <module>practice-01</module>
         <module>practice-02</module>
         <module>practice-03</module>
+        <module>practice-04</module>
     </modules>
 
     <properties>
